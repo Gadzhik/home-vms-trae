@@ -1,0 +1,13 @@
+# Backend requirements
+fastapi==0.109.0
+uvicorn==0.27.0
+sqlalchemy==2.0.25
+asyncpg==0.29.0
+pydantic-settings==2.1.0
+redis==5.0.1
+python-multipart==0.0.6
+httpx>=0.25.2
+psutil==5.9.8
+pgvector==0.2.4
+ollama==0.1.6
+openai==1.12.0 # For LM Studio integration

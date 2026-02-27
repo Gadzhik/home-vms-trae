@@ -1,0 +1,14 @@
+# AI Service requirements
+fastapi==0.109.0
+uvicorn==0.27.0
+ultralytics==8.1.19
+opencv-python-headless==4.9.0.80
+redis==5.0.1
+pydantic-settings==2.1.0
+sentence-transformers==2.5.1
+torch==2.2.0
+numpy<2.0.0
+shapely==2.0.3
+filterpy==1.4.5
+openai-whisper==20231117
+python-multipart

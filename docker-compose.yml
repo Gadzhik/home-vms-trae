@@ -1,0 +1,129 @@
+version: '3.8'
+
+services:
+  db:
+    image: ankane/pgvector:latest
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 2G
+
+  redis:
+    image: redis:alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 8G
+
+  backend:
+    build: ./backend
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - REDIS_URL=redis://redis:6379/0
+      - OLLAMA_HOST=${OLLAMA_HOST}
+      - AI_SERVICE_URL=${AI_SERVICE_URL}
+      - STORAGE_PATH=/app/storage
+      # Logging
+      - LOG_DIR=/app/storage/logs
+      - LOG_MAX_FILE_SIZE_MB=50
+      - LOG_BACKUP_COUNT=10
+      - LOG_COMPRESS=True
+      - LOG_MAX_TOTAL_SIZE_MB=2048
+      - LOG_LEVEL=INFO
+      - LOG_DELETE_OLDEST=True
+      # LLM
+      - LLM_PROVIDER=lmstudio
+      - LLM_BASE_URL=http://host.docker.internal:1234/v1
+      - LLM_MODEL=${LLM_MODEL:-local-model}
+      - LLM_TIMEOUT=30
+      - LLM_ENABLED=True
+    volumes:
+      - ./storage:/app/storage
+      - ./backend/app:/app/app
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Required for Linux/Docker to access host
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+
+  ai_service:
+    build: ./ai_service
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      # Logging
+      - LOG_DIR=/app/storage/logs
+      - LOG_MAX_FILE_SIZE_MB=50
+      - LOG_BACKUP_COUNT=10
+      - LOG_COMPRESS=True
+      - LOG_MAX_TOTAL_SIZE_MB=2048
+      - LOG_LEVEL=INFO
+      - LOG_DELETE_OLDEST=True
+    volumes:
+      - ./storage:/app/storage
+      - ./ai_service/app:/app/app
+    ports:
+      - "8001:8001"
+      # Ports for TCP streams (dynamic range)
+      - "9000-9020:9000-9020"
+    depends_on:
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 4G
+
+  nginx:
+    image: nginx:alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./storage:/app/storage:ro
+      - ./frontend:/usr/share/nginx/html:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  ollama_data:
